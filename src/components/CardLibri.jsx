@@ -1,4 +1,4 @@
-import { Button, Card, CardBody, CardText, CardTitle, Col, Modal, Spinner } from "react-bootstrap"
+import { Card, CardBody, CardText, CardTitle } from "react-bootstrap"
 
 const CardLibri = ({selectBook, review,obj}) => {
     return <Card className={`w-100 ${review?.[0]?.elementId === obj.asin ? 'cardFocus' : ''}`} onClick={() => selectBook(obj.asin)}>

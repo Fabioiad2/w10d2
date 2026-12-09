@@ -3,68 +3,82 @@ import Hero from './components/Hero'
 import Footer from './components/Footer'
 import NavigationBar from './components/NavigationBar'
 import RowGriglia from './components/RowGriglia'
-import { Component } from 'react'
+import { useState } from 'react'
 import DetailCard from './components/DetailCard'
 import { COMMENTS_URL, authHeaders } from './config'
 import { Col, Container, Row } from 'react-bootstrap'
 
-class App extends Component {
-      state = {
-        filter: '',
-        form: {
-            ricerca: '',
-            prezzoMassimo: ''
-        },
-        newReviewForm: {
-            comment: '',
-            rate: '',
-            elementId: ''
-        },
-        newReviewError: '',
-        review: [],
-        showModal: false,
-        isLoading: false
-    }
-    setFilter = (parametro) => {
-        this.setState({ filter: parametro })
+const App = () => {
+    const [filter, setFiltro] = useState('')
+    const [form, setForm] = useState({
+        ricerca: '',
+        prezzoMassimo: ''
+    })
+    const [newReviewForm, setNewReviewForm] = useState({
+        comment: '',
+        rate: '',
+        elementId: ''
+    })
+    const [newReviewError, setNewReviewError] = useState('')
+    const [review, setReview] = useState([])
+
+    const [showModal, setShowModal] = useState(false)
+    const [isLoading, setIsLoading] = useState(false)
+
+    const setFilter = (parametro) => {
+        setFiltro(parametro)
     }
 
-  
-
-    takeInputValue = (e) => {
+    const TakeInputValue = (e) => {
         const { name, value } = e.target
-        this.setState((prevState) => ({
-            form: {
-                ...prevState.form,
-                [name]: value
-            }
-        }
-        ))
-    }
-    takeReviewInputValue = (e) => {
-        const { name, value } = e.target
-        this.setState(prev => ({
-            newReviewForm: {
-                ...prev.newReviewForm,
-                [name]: value
-            }
+        setForm(prev => ({
+            ...prev,
+            [name]: value
         }))
     }
 
-    newReview = async (e) => {
+    const TakeReviewInputValue = (e) => {
+        const { name, value } = e.target
+        setNewReviewForm(prev => ({
+            ...prev,
+            [name]: value
+        }))
+    }
+
+    const takePost = async (bookid) => {
+        try {
+            setIsLoading(true)
+            const response = await fetch(`${COMMENTS_URL}${bookid}`, {
+                headers: authHeaders(),
+            })
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`)
+            }
+
+            const posts = await response.json()
+            setReview(posts)
+        } catch (err) {
+            console.log(err)
+        } finally {
+            setIsLoading(false)
+        }
+    }
+
+    const NewReview = async (e) => {
         e.preventDefault()
-        const { newReviewForm, isLoading } = this.state
         const { comment, rate, elementId } = newReviewForm
         const voto = Number(rate)
 
         if (isLoading || !elementId) return
         if (!comment.trim() || !Number.isInteger(voto) || voto < 1 || voto > 5) {
-            this.setState({ newReviewError: 'Inserisci un commento e un voto da 1 a 5.' })
+            setNewReviewError('Inserisci un commento e un voto da 1 a 5.')
             return
         }
 
         try {
-            this.setState({ isLoading: true, newReviewError: '' })
+            setIsLoading(true)
+            setNewReviewError('')
             const response = await fetch(COMMENTS_URL, {
                 method: 'POST',
                 headers: { ...authHeaders(), 'Content-Type': 'application/json' },
@@ -75,108 +89,81 @@ class App extends Component {
                 throw new Error(`HTTP ${response.status}`)
             }
 
-            if (this.state.newReviewForm.elementId === elementId) {
-                this.setState({ newReviewForm: { comment: '', rate: '', elementId } })
-                await this.takePost(elementId)
-            }
+            setNewReviewForm(prev => ({ ...prev, comment: '', rate: '' }))
+            await takePost(elementId)
         } catch (err) {
             console.error(err)
-            this.setState(prev => prev.newReviewForm.elementId === elementId
-                ? { newReviewError: 'Impossibile salvare la recensione. Riprova.' }
-                : null)
+            setNewReviewError('Impossibile salvare la recensione. Riprova.')
         } finally {
-            this.setState(prev => prev.newReviewForm.elementId === elementId
-                ? { isLoading: false }
-                : null)
+            setIsLoading(false)
         }
     }
 
-    takePost = async (bookid) => {
+    const IsModalOpen = (choice) => {
+        setShowModal(choice)
+    }
+
+    const OpenReviewModal = (bookid) => {
+        setNewReviewForm({ comment: '', rate: '', elementId: bookid })
+        setNewReviewError('')
+        setReview([])
+        takePost(bookid)
+        IsModalOpen(true)
+    }
+
+    const DeleteReview = async (obj) => {
         try {
-            this.setState(prev => ({ ...prev, isLoading: true }))
-            const response = await fetch(`${COMMENTS_URL}${bookid}`, {
-                headers: authHeaders(),
-            });
+            const response = await fetch(`${COMMENTS_URL}${obj._id}`, {
+                method: 'DELETE',
+                headers: authHeaders()
+            })
 
             if (!response.ok) {
-                throw new Error()
+                throw new Error(`HTTP ${response.status}`)
             }
 
-            const posts = await response.json()
-
-            this.setState(prev => prev.newReviewForm.elementId === bookid
-                ? { review: posts }
-                : null)
-        } catch (err) {
-            console.log(err)
-        }
-        finally {
-
-            this.setState(prev => prev.newReviewForm.elementId === bookid
-                ? { isLoading: false }
-                : null)
-
+            await takePost(obj.elementId)
+        } catch (error) {
+            console.error(error)
         }
     }
-    IsModalOpen = (choice) => {
-        this.setState(prev => ({ ...prev, showModal: choice }))
 
-    }
-
-    openReviewModal = (bookid) => {
-        this.setState({
-            newReviewForm: { comment: '', rate: '', elementId: bookid },
-            newReviewError: '',
-            review: []
-        })
-        this.takePost(bookid)
-        this.IsModalOpen(true)
-    }
-
-
-
-    componentDidMount() {
-        this.state.review = []
-
-    }
-  
-
-  deleteReview = async (obj) => {
-    try {
-        const response = await fetch(`${COMMENTS_URL}${obj._id}`, {
-            method: 'DELETE',
-            headers: authHeaders()
-        })
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`)
-        }
-
-        await this.takePost(obj.elementId)
-    } catch (error) {
-        console.error(error)
-    }
-}
-
-  render(){
-     return <>
-      <NavigationBar/>
-      <Hero/>
-      <Container fluid>
-        <Row>
-          <Col sm={12} md={8}>
-            <RowGriglia openReviewModal={this.openReviewModal} stato={this.state} review={this.state.review} isLoading={this.state.isLoading} showModal={this.state.showModal} takeInputValue={this.takeInputValue} setFilter={this.setFilter} />
-          </Col>
-          <Col sm={12} md={4}>
-          <div className="sticky-top">
-            <DetailCard deleteReview={this.deleteReview} review={this.state.review} isLoading={this.state.isLoading} showModal={this.state.showModal} IsModalOpen={this.IsModalOpen} newReviewForm={this.state.newReviewForm} newReview={this.newReview} newReviewError={this.state.newReviewError} takeReviewInputValue={this.takeReviewInputValue} />
-          </div>
-          </Col>
-        </Row>
-      </Container>
-      <Footer/>
-      </>
-  }
+    return <>
+        <NavigationBar />
+        <Hero />
+        <Container fluid>
+            <Row>
+                <Col sm={12} md={8}>
+                    <RowGriglia
+                        openReviewModal={OpenReviewModal}
+                        review={review}
+                        isLoading={isLoading}
+                        showModal={showModal}
+                        takeInputValue={TakeInputValue}
+                        setFilter={setFilter}
+                        form={form}
+                        filter={filter}
+                    />
+                </Col>
+                <Col sm={12} md={4}>
+                    <div className="sticky-top">
+                        <DetailCard
+                            deleteReview={DeleteReview}
+                            review={review}
+                            isLoading={isLoading}
+                            showModal={showModal}
+                            IsModalOpen={IsModalOpen}
+                            newReviewForm={newReviewForm}
+                            newReview={NewReview}
+                            newReviewError={newReviewError}
+                            takeReviewInputValue={TakeReviewInputValue}
+                        />
+                    </div>
+                </Col>
+            </Row>
+        </Container>
+        <Footer />
+    </>
 }
 
 export default App
